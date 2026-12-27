@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
+@Dao
 interface ChargingSessionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -13,10 +14,10 @@ interface ChargingSessionDao {
     @Query("SELECT * FROM charging_sessions ORDER BY startTimeMs DESC LIMIT 50")
     suspend fun getRecentSessions(): List<ChargingSession>
 
-    @Query("SELECT SUM(durationSeconds) as totalDuration, COUNT(*) as sessionCount FROM charging_sessions")
+    @Query("SELECT COALESCE(SUM(durationSeconds), 0) AS totalDurationSeconds, COUNT(*) AS sessionCount FROM charging_sessions")
     suspend fun getSessionStatistics(): SessionStatistics
 
-    @Query("SELECT MAX(peakTemperatureC) as peakTemp, MAX(peakWattageW) as peakWattage FROM charging_sessions")
+    @Query("SELECT COALESCE(MAX(peakTemperatureC), 0.0) AS peakTemperatureC, COALESCE(MAX(peakWattageW), 0.0) AS peakWattageW FROM charging_sessions")
     suspend fun getPeakStatistics(): PeakStatistics
 
     @Query("SELECT * FROM charging_sessions WHERE endTimeMs > 0 ORDER BY durationSeconds DESC")
