@@ -1,13 +1,13 @@
 plugins {
-    id("com.android.application") version "30.0.3" apply true
-    id("org.jetbrains.kotlin.android") version "2.0.0" apply true
-    id("com.android.libsu") version "1.0.0" apply true
+    id("com.android.application") version "8.7.3"
+    id("org.jetbrains.kotlin.android") version "2.0.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    id("org.jetbrains.kotlin.kapt") version "2.0.21"
 }
 
 android {
+    namespace = "io.github.voltpulse.battery"
     compileSdk = 35
-    targetSdk = 35
-    minSdk = 26
 
     defaultConfig {
         applicationId = "io.github.voltpulse.battery"
@@ -23,47 +23,37 @@ android {
     }
 
     kotlinOptions {
-        jvmTarget = "1.8"
-        freeCompilerOptions {
-            // Kotlin 2.0 compatibility
-        }
+        jvmTarget = "21"
     }
 
     buildFeatures {
         viewBinding = true
         compose = true
     }
+}
 
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.0"
-    }
+dependencies {
+    // Jetpack Compose BOM + Material 3
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    debugImplementation("androidx.compose.ui:ui-tooling")
 
-    dependencies {
+    // Lifecycle & Room
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    kapt("androidx.room:room-compiler:2.6.1")
 
-        // Jetpack Compose Material 3
-        implementation("androidx.compose.material3:material3:1.3.0-rc02")
-        implementation("androidx.compose.ui:ui-tooling-preview:1.3.0-rc02")
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-        // Lifecycle and room
-        implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.0")
-        implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0")
-        implementation("androidx.room:room-ktx:2.5.2")
-        kapt("androidx.room:room-compiler:2.5.2")
-
-        // coroutines and flow
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
-
-        // Material icons
-        implementation("androidx.compose.material:material-icons-core:1.3.0-rc02")
-
-        // Firebase/Google services (optional)
-        // implementation(platform("com.google.firebase:firebase-bom:32.6.0"))
-        // implementation("com.google.firebase:firebase-analytics-ktx")
-
-        // libsu for root access
-        implementation("com.github.topjohnwu.libsu:core:10.0.0")
-
-        // Take advantage of incremental annotation processing
-        annotationProcessor("androidx.room:room-compiler:2.5.2")
-    }
+    // libsu for root access
+    implementation("com.github.topjohnwu.libsu:core:6.0.0")
 }
