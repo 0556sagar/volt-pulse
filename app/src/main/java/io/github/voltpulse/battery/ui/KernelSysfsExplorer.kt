@@ -1,14 +1,19 @@
-package io.github.voltpulse.battery
+package io.github.voltpulse.battery.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Pixel
-import com.github.topjohnwu.libsu.Libsu
 
 @Composable
 fun KernelSysfsExplorer(
@@ -17,15 +22,15 @@ fun KernelSysfsExplorer(
     isRefreshing: Boolean
 ) {
     var searchText by remember { mutableStateOf("") }
+    val clipboardManager = LocalClipboardManager.current
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -34,7 +39,7 @@ fun KernelSysfsExplorer(
             Text(
                 text = "Kernel Sysfs Explorer",
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (isRefreshing) {
                 CircularProgressIndicator(
@@ -42,62 +47,57 @@ fun KernelSysfsExplorer(
                     color = MaterialTheme.colorScheme.primary
                 )
             } else {
-                Button(
-                    onClick = refresh,
-                    modifier = Modifier.size(40.dp)
-                ) {
+                Button(onClick = refresh) {
                     Text(text = "Refresh")
                 }
             }
         }
 
-        // Search field
         OutlinedTextField(
             value = searchText,
             onValueChange = { searchText = it },
             placeholder = { Text(text = "Search nodes...") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
             trailingIcon = {
                 if (searchText.isNotEmpty()) {
                     IconButton(onClick = { searchText = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = null)
+                        Icon(Icons.Default.Clear, contentDescription = "Clear")
                     }
                 }
-            },
-            border = outlinedTextFieldDefaults(
-                focusedBorder = OutlinedBorder.roundedOutlineColors(
-                    focusColor = MaterialTheme.colorScheme.primary
-                )
-            )
+            }
         )
 
-        // List of sysfs nodes
-        if (sysfsData.isEmpty() && !isRefreshing) {
+        val filteredEntries = remember(sysfsData, searchText) {
+            sysfsData.entries.filter { (path, value) ->
+                searchText.isBlank() ||
+                    path.contains(searchText, ignoreCase = true) ||
+                    value.contains(searchText, ignoreCase = true)
+            }
+        }
+
+        if (filteredEntries.isEmpty() && !isRefreshing) {
             Text(
                 text = "No power supply nodes found",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 4.dp),
-                contentPadding = PaddingValues(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(sysfsData.entries) { (path, value) ->
-                    if (searchText.isEmpty() || path.lowercase().contains(searchText.lowercase()) || value.lowercase().contains(searchText.lowercase())) {
-                        SysfsNodeCard(path = path, value = value, onCopy = {
-                            // Copy to clipboard
-                            val clipboard = androidx.compose.ui.platform.currentKeyboardRouterContext.current?.clipboard
-                            if (clipboard != null) {
-                                clipboard.setText(path)
-                            }
-                        })
-                    }
+                items(filteredEntries, key = { it.key }) { (path, value) ->
+                    SysfsNodeCard(
+                        path = path,
+                        value = value,
+                        onCopy = {
+                            clipboardManager.setText(AnnotatedString("$path: $value"))
+                        }
+                    )
                 }
             }
         }
@@ -113,68 +113,58 @@ fun SysfsNodeCard(
     val isEmpty = value.isBlank()
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 1.dp),
-        elevation = 1.dp,
-        colors = CardDefaults.colors(
-            defaultColor = MaterialTheme.colorScheme.surface,
-            selectedColor = MaterialTheme.colorScheme.secondary
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.Start
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Path column - truncated if too long
+            Text(
+                text = truncatePath(path),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (isEmpty) {
                 Text(
-                    text = truncatePath(path),
+                    text = "(empty)",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
-                    KotlinCompilers.JvmLocalClasses.Untrusted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else {
+                val isMuted = value.contains("error", ignoreCase = true) || value.trim() == "0"
+                Text(
+                    text = value.take(40) + if (value.length > 40) "..." else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isMuted) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1
+                )
+            }
 
-                Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
-                // Value indicator
-                if (isEmpty) {
-                    Text(
-                        text = "(empty)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = value.take(40) + (if (value.length > 40) "..." else ""),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = value.toLowerCase().contains("error") || value.toLowerCase().contains("0") ? MaterialTheme.colorScheme.onSurfaceVariant : MaterialTheme.colorScheme.onSurface,
-                        overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Copy button
-                IconButton(
-                    onClick = onCopy,
-                    contentDescription = "Copy $path to clipboard"
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            IconButton(onClick = onCopy) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = "Copy $path",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -195,9 +185,9 @@ fun RawInspectorHeader() {
         Text(
             text = "Raw Kernel Node Inspector",
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface
         )
-        Button(onClick = { /* TODO: refresh sysfs */ }) {
+        Button(onClick = {}) {
             Text("Refresh")
         }
     }
