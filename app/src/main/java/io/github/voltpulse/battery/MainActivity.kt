@@ -295,4 +295,183 @@ fun SettingsSection() {
     var designCapacity by remember { mutableStateOf("4500") }
     var backgroundLogging by remember { mutableStateOf(true) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.titleMedium
+            )
+            OutlinedTextField(
+                value = designCapacity,
+                onValueChange = { designCapacity = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Design Capacity (mAh)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Background logging")
+                Switch(
+                    checked = backgroundLogging,
+                    onCheckedChange = { backgroundLogging = it }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BatteryHealthGauge(
+    healthPercentage: Int,
+    designMilliampHours: Long,
+    measuredMilliampHours: Long
+) {
+    val gaugeColor = when {
+        healthPercentage >= 80 -> MaterialTheme.colorScheme.primary
+        healthPercentage >= 50 -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.error
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(160.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ArcGraphic(
+                progress = healthPercentage / 100f,
+                strokeWidth = 12.dp,
+                colorWhenFull = gaugeColor,
+                colorWhenEmpty = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$healthPercentage%",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$measuredMilliampHours / $designMilliampHours mAh",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LivePillGrid(
+    voltageMv: Long,
+    currentMa: Long,
+    wattageW: Float,
+    temperatureC: Float
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        BatteryPill(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Default.BatteryFull,
+            label = "$voltageMv mV",
+            subtitle = "Voltage",
+            color = MaterialTheme.colorScheme.primary
+        )
+        BatteryPill(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Default.BatteryAlert,
+            label = "$currentMa mA",
+            subtitle = "Current",
+            color = MaterialTheme.colorScheme.secondary
+        )
+        BatteryPill(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Default.BatteryChargingFull,
+            label = String.format("%.1f W", wattageW),
+            subtitle = "Power",
+            color = MaterialTheme.colorScheme.tertiary
+        )
+        BatteryPill(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Default.Thermostat,
+            label = String.format("%.1f°C", temperatureC),
+            subtitle = "Temp",
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Composable
+fun BatteryPill(
+    icon: ImageVector,
+    label: String,
+    subtitle: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = color.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                tint = color,
+                contentDescription = subtitle,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = color,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun ArcGraphic(
+    progress: Float,
+    strokeWidth: Dp = 12.dp,
+    colorWhenFull: Color = MaterialTheme.colorScheme.primary,
+    colorWhenEmpty: Color = MaterialTheme.colorScheme.surfaceVariant
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+        drawArc(
+            color = colorWhenEmpty,
+            startAngle = -90f,
+            sweepAngle = 360f,
+            useCenter = false,
+            style = stroke
+        )
+        drawArc(
+            color = colorWhenFull,
+            startAngle = -90f,
+            sweepAngle = 360f * progress.coerceIn(0f, 1f),
+            useCenter = false,
+            style = stroke
+        )
+    }
+}
