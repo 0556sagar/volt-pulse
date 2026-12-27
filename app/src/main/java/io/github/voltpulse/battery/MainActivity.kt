@@ -295,7 +295,8 @@ fun SettingsSection() {
     var designCapacity by remember { mutableStateOf("4500") }
     var backgroundLogging by remember { mutableStateOf(true) }
 
-            Column(
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -451,36 +452,27 @@ fun BatteryPill(
 }
 
 @Composable
-fun SettingsSection() {
-    var designCapacity by remember { mutableStateOf("4500") }
-    var backgroundLogging by remember { mutableStateOf(true) }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleMedium
-            )
-            OutlinedTextField(
-                value = designCapacity,
-                onValueChange = { designCapacity = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Design Capacity (mAh)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Background logging")
-                Switch(
-                    checked = backgroundLogging,
-                    onCheckedChange = { backgroundLogging = it }
-                )
-            }
-        }
+fun ArcGraphic(
+    progress: Float,
+    strokeWidth: Dp = 12.dp,
+    colorWhenFull: Color = MaterialTheme.colorScheme.primary,
+    colorWhenEmpty: Color = MaterialTheme.colorScheme.surfaceVariant
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+        drawArc(
+            color = colorWhenEmpty,
+            startAngle = -90f,
+            sweepAngle = 360f,
+            useCenter = false,
+            style = stroke
+        )
+        drawArc(
+            color = colorWhenFull,
+            startAngle = -90f,
+            sweepAngle = 360f * progress.coerceIn(0f, 1f),
+            useCenter = false,
+            style = stroke
+        )
     }
 }
