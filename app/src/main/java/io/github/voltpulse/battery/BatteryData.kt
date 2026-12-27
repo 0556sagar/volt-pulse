@@ -1,91 +1,95 @@
 package io.github.voltpulse.battery
 
-import com.github.topjohnwu.libsu.Libsu
-import com.github.topjohnwu.libsu.SuResult
+import com.topjohnwu.superuser.Shell
+import kotlin.math.abs
 
 data class BatteryData(
     val cycleCount: Int = 0,
-    val chargeFull: Long = 0,      // µAh
-    val chargeFullDesign: Long = 0, // µAh
-    val chargeCounter: Long = 0,    // µAh
-    val capacity: Int = 0,          // OS percentage
-    val capacityRaw: Int = 0,       // Raw fuel gauge percentage
-    val currentNow: Long = 0,       // µA (auto-normalized polarity)
-    val voltageNow: Long = 0,       // µV -> mV
-    val temperature: Int = 0,       // tenths of °C -> °C
-    val status: String = "Unknown", // charging/discharging/idle
+    val chargeFull: Long = 0,          // µAh
+    val chargeFullDesign: Long = 0,    // µAh
+    val chargeCounter: Long = 0,       // µAh
+    val capacity: Int = 0,             // OS percentage
+    val capacityRaw: Int = 0,          // Raw fuel gauge percentage
+    val currentNow: Long = 0,          // mA (normalized)
+    val voltageNow: Long = 0,          // mV (normalized)
+    val temperature: Float = 0f,       // °C
+    val status: String = "Unknown",
     val health: String = "Unknown",
     val chargeType: String = "Unknown",
     val technology: String = "Unknown",
-    val inputCurrentLimit: Long = 0 // µA
-)
+    val inputCurrentLimit: Long = 0,   // µA
+    val currentSystemSysfs: String = ""
+) {
+    companion object {
+        fun empty(): BatteryData = BatteryData()
 
-object BatteryData {
-    fun empty(): BatteryData = BatteryData()
-
-    /** Read all battery sysfs entries via libsu root shell. */
-    suspend fun readFromSysfs(): BatteryData = withContext(Dispatchers.Default) {
-        val su = Libsu.shell()
-        try {
-            val result = mutableListOf<String>()
-
-            // Helper to read a file, return "0" if not found or empty
-            fun readFile(path: String): String {
-                return try {
-                    su.runCaptitive("cat $path".split(" ").toList())
-                        .let { output ->
-                            String(output.stdoutBytes).trim()
-                        } catch (e: Exception) {
-                            "0"
-                        }
-                } catch (e: Exception) {
-                    "0"
+        private fun readSysfsNode(path: String): String {
+            return try {
+                val res = Shell.cmd("cat $path").exec()
+                if (res.isSuccess && res.out.isNotEmpty()) {
+                    res.out.joinToString("\n").trim()
+                } else {
+                    ""
                 }
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        fun readFromSysfs(): BatteryData {
+            val base = "/sys/class/power_supply/battery"
+            val cycleCount = readSysfsNode("$base/cycle_count").toIntOrNull() ?: 0
+            val chargeFull = readSysfsNode("$base/charge_full").toLongOrNull() ?: 0L
+            val chargeFullDesign = readSysfsNode("$base/charge_full_design").toLongOrNull() ?: 0L
+            val chargeCounter = readSysfsNode("$base/charge_counter").toLongOrNull() ?: 0L
+            val capacity = readSysfsNode("$base/capacity").toIntOrNull() ?: 0
+            val capacityRaw = readSysfsNode("$base/capacity_raw").toIntOrNull() ?: 0
+            val rawCurrent = readSysfsNode("$base/current_now").toLongOrNull() ?: 0L
+            val rawVoltage = readSysfsNode("$base/voltage_now").toLongOrNull() ?: 0L
+            val rawTemp = readSysfsNode("$base/temp").toIntOrNull() ?: 0
+            val status = readSysfsNode("$base/status").ifBlank { "Unknown" }
+            val health = readSysfsNode("$base/health").ifBlank { "Unknown" }
+            val chargeType = readSysfsNode("$base/charge_type").ifBlank { "Unknown" }
+            val technology = readSysfsNode("$base/technology").ifBlank { "Unknown" }
+            val inputCurrentLimit = readSysfsNode("$base/input_current_limit").toLongOrNull() ?: 0L
+
+            val normalizedCurrentMa = abs(rawCurrent) / 1000L
+            val normalizedVoltageMv = if (rawVoltage > 0) rawVoltage / 1000L else 0L
+            val normalizedTempC = if (rawTemp != 0) rawTemp / 10f else 0f
+
+            val sysfsSummary = buildString {
+                appendLine("status: $status | health: $health")
+                appendLine("charge_full: $chargeFull µAh | design: $chargeFullDesign µAh")
+                appendLine("voltage_now: $normalizedVoltageMv mV | current_now: $normalizedCurrentMa mA")
+                append("cycle_count: $cycleCount | temp: ${normalizedTempC}°C")
             }
 
-            val cycleCount = readFile("/sys/class/power_supply/battery/cycle_count").toIntOrNull() ?: 0
-            val chargeFull = readFile("/sys/class/power_supply/battery/charge_full").toLongOrNull() ?: 0
-            val chargeFullDesign = readFile("/sys/class/power_supply/battery/charge_full_design").toLongOrNull() ?: 0
-            val chargeCounter = readFile("/sys/class/power_supply/battery/charge_counter").toLongOrNull() ?: 0
-            val capacity = readFile("/sys/class/power_supply/battery/capacity").toIntOrNull() ?: 0
-            val capacityRaw = readFile("/sys/class/power_supply/battery/capacity_raw").toIntOrNull() ?: 0
-            val currentNow = readFile("/sys/class/power_supply/battery/current_now").toLongOrNull() ?: 0
-            val voltageNow = readFile("/sys/class/power_supply/battery/voltage_now").toLongOrNull() ?: 0
-            val temperature = readFile("/sys/class/power_supply/battery/temp").toIntOrNull() ?: 0
-            val status = readFile("/sys/class/power_supply/battery/status")
-            val health = readFile("/sys/class/power_supply/battery/health")
-            val chargeType = readFile("/sys/class/power_supply/battery/charge_type")
-            val technology = readFile("/sys/class/power_supply/battery/technology")
-            val inputCurrentLimit = readFile("/sys/class/power_supply/battery/input_current_limit").toLongOrNull() ?: 0
-
-            // Normalize current polarity: if kernel reports negative for discharging,
-            // we store absolute value but track direction separately
-            val normalizedCurrent = math.abs(currentNow)
-
-            // Convert voltage from µV to mV
-            val normalizedVoltage = if (voltageNow > 0) voltageNow / 1000 else 0L
-
-            // Convert temperature from tenths of °C to °C
-            val normalizedTemp = if (temperature > 0) temperature / 10 else 0
-
-            BatteryData(
+            return BatteryData(
                 cycleCount = cycleCount,
                 chargeFull = chargeFull,
                 chargeFullDesign = chargeFullDesign,
                 chargeCounter = chargeCounter,
                 capacity = capacity,
                 capacityRaw = capacityRaw,
-                currentNow = normalizedCurrent,
-                voltageNow = normalizedVoltage,
-                temperature = normalizedTemp,
+                currentNow = normalizedCurrentMa,
+                voltageNow = normalizedVoltageMv,
+                temperature = normalizedTempC,
                 status = status,
                 health = health,
                 chargeType = chargeType,
                 technology = technology,
-                inputCurrentLimit = inputCurrentLimit
+                inputCurrentLimit = inputCurrentLimit,
+                currentSystemSysfs = sysfsSummary
             )
-        } finally {
-            su.close()
         }
     }
+}
+
+fun calculateCycleEstimatedHealth(cycleCount: Int): Int {
+    val estimatedLoss = (cycleCount / 500f) * 20f
+    return (100f - estimatedLoss).toInt().coerceIn(0, 100)
+}
+
+fun calculateWattage(voltageMv: Long, currentMa: Long): Float {
+    return (voltageMv * currentMa) / 1_000_000f
 }
