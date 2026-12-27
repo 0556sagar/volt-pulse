@@ -22,24 +22,39 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
 
-      - name: Grant execute permission for Gradle wrapper
-        run: chmod +x gradlew
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Build with Gradle
-        run: ./gradlew assembleDebug
+      - name: Locate or Generate Gradle Wrapper & Build
+        run: |
+          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
+          if [ -n "$GRADLEW_PATH" ]; then
+            cd "$(dirname "$GRADLEW_PATH")"
+            chmod +x gradlew
+          else
+            BUILD_DIR=$(find . -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
+            if [ -n "$BUILD_DIR" ]; then
+              cd "$(dirname "$BUILD_DIR")"
+            fi
+            gradle wrapper
+            chmod +x gradlew
+          fi
+          ./gradlew assembleDebug
 
       - name: Upload APK as Release Asset
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: '**/build/outputs/apk/debug/*.apk'
           name: VoltPulse Debug APK
           tag_name: debug-${{ github.sha }}
 
       - name: Build Release APK
         if: github.ref == 'refs/heads/main'
-        run: ./gradlew assembleRelease
+        run: |
+          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
+          cd "$(dirname "$GRADLEW_PATH")"
+          ./gradlew assembleRelease
         env:
           ORG_GRADLE_PROJECT_signingStore: debug
